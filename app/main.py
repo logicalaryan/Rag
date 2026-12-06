@@ -1,14 +1,20 @@
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.v1.routers import api_router
 from app.core.tools.local_retriever import local_retriever
+from app.core.privacy import PrivacyLogFilter
+from app.db.postgres import conversation_store
+
+logging.getLogger().addFilter(PrivacyLogFilter())
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     local_retriever._ensure_bm25()
+    await conversation_store.init_db()
     yield
 
 
@@ -20,13 +26,13 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# Enable CORS for Cloudflare Pages and local Vite development
+# Enable CORS restricted to your Cloudflare Pages project and local Vite dev
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_origin_regex=r"https://.*\.pages\.dev",
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origin_regex=settings.CORS_Origin_REGEX,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept", "X-API-Key", "Authorization"],
 )
 
 # Mount API v1

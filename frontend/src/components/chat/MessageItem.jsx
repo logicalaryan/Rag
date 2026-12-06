@@ -1,4 +1,5 @@
 import React from 'react';
+import { MarkdownRenderer } from './MarkdownRenderer';
 import { formatTimestamp } from '../../utils/helpers';
 
 export function MessageItem({ message }) {
@@ -7,7 +8,10 @@ export function MessageItem({ message }) {
   return (
     <div className={`message-item ${isUser ? 'user' : 'assistant'}`}>
       <span className="message-role">
-        {isUser ? 'User' : 'Assistant / Critic'}
+        {isUser ? 'You' : 'Assistant'}
+        {!isUser && message.verified && (
+          <span className="verified-badge">· Verified</span>
+        )}
       </span>
 
       <div className="message-bubble">
@@ -16,10 +20,12 @@ export function MessageItem({ message }) {
             <div className="spinner"></div>
             <span>{message.thinking}</span>
           </div>
-        ) : (
+        ) : isUser ? (
           <div style={{ whiteSpace: 'pre-wrap' }}>
             {message.content}
           </div>
+        ) : (
+          <MarkdownRenderer content={message.content} />
         )}
 
         {/* Citations section if present */}

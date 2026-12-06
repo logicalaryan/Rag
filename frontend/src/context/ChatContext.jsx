@@ -77,6 +77,7 @@ export function ChatProvider({ children }) {
       content: '',
       thinking: 'Router analyzing intent & rewriting query...',
       citations: [],
+      verified: false,
       timestamp: new Date(),
     };
 
@@ -147,6 +148,32 @@ export function ChatProvider({ children }) {
           })
         );
       },
+      onVerified: (passed) => {
+        setSessions((prev) =>
+          prev.map((session) => {
+            if (session.id === targetSessionId) {
+              const updated = session.messages.map((m) =>
+                m.id === assistantMsgId ? { ...m, verified: passed } : m
+              );
+              return { ...session, messages: updated };
+            }
+            return session;
+          })
+        );
+      },
+      onReset: (thinkingText) => {
+        setSessions((prev) =>
+          prev.map((session) => {
+            if (session.id === targetSessionId) {
+              const updated = session.messages.map((m) =>
+                m.id === assistantMsgId ? { ...m, content: '', thinking: thinkingText } : m
+              );
+              return { ...session, messages: updated };
+            }
+            return session;
+          })
+        );
+      },
       onDone: () => {
         setIsGenerating(false);
       },
@@ -173,6 +200,10 @@ export function ChatProvider({ children }) {
     setDocuments((prev) => [doc, ...prev]);
   }
 
+  function removeDocument(filename) {
+    setDocuments((prev) => prev.filter((d) => d.filename !== filename && d.id !== filename));
+  }
+
   return (
     <ChatContext.Provider
       value={{
@@ -188,6 +219,7 @@ export function ChatProvider({ children }) {
         selectSession,
         sendMessage,
         addDocument,
+        removeDocument,
       }}
     >
       {children}
