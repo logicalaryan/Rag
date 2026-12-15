@@ -57,7 +57,6 @@ class GeminiGoogleSearchTool:
                         ),
                     )
                 )
-
                 chunks: List[RetrievedChunk] = []
                 summary_text = (response.text or "").strip()
 
@@ -69,7 +68,7 @@ class GeminiGoogleSearchTool:
                     for i, gc in enumerate(chunks_info[:top_k]):
                         web_info = getattr(gc, "web", None)
                         uri = getattr(web_info, "uri", "google_search") if web_info else "google_search"
-                        title = getattr(web_info, "title", uri) if web_info else uri
+                        title = getattr(web_info, "title", uri) if web_info else "google_search"
                         chunks.append(
                             RetrievedChunk(
                                 id=f"web_google_{i}",
