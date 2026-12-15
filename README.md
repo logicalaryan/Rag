@@ -15,10 +15,9 @@ Enterprise-grade autonomous Retrieval-Augmented Generation (RAG) platform built 
 - **Language:** Python 3.11
 - **API:** FastAPI, Uvicorn, and Server-Sent Events with `sse-starlette`
 - **AI:** Google Gemini through the Google GenAI SDK
-- **Retrieval:** ChromaDB, BM25 with `rank-bm25`, and FlashRank
-- **Document processing:** `pypdf`, `pdfplumber`, BeautifulSoup, and `python-multipart`
+- **Retrieval:** ChromaDB, BM25 with `rank-bm25`
+- **Document processing:** `pypdf`, `pdfplumber`
 - **Data and messaging:** PostgreSQL with SQLAlchemy and asyncpg, Redis, and Celery
-- **Observability:** OpenTelemetry and Prometheus
 - **Testing:** pytest, pytest-asyncio, and HTTPX
 - **Deployment:** Docker and Docker Compose
 
@@ -219,17 +218,17 @@ flowchart LR
 
 ### 5. Infrastructure and Supporting Components
 
-| Component       | Responsibility                                 |
-| --------------- | ---------------------------------------------- |
-| FastAPI         | REST API and SSE communication                 |
-| React + Vite    | Real-time frontend interface                   |
-| ChromaDB        | Dense vector storage and retrieval             |
-| BM25            | Sparse keyword-based retrieval                 |
-| FlashRank       | Retrieval result reranking                     |
-| Gemini          | LLM inference and Google Search Grounding      |
-| Neon PostgreSQL | Persistent conversation turn history           |
-| Pydantic        | Configuration, validation and metadata schemas |
-| Docker          | Containerization and local orchestration       |
+| Component    | Responsibility                                 |
+| ------------ | ---------------------------------------------- |
+| FastAPI      | REST API and SSE communication                 |
+| React + Vite | Real-time frontend interface                   |
+| ChromaDB     | Dense vector storage and retrieval             |
+| BM25         | Sparse keyword-based retrieval                 |
+| FlashRank    | Retrieval result reranking                     |
+| Gemini       | LLM inference and Google Search Grounding      |
+| Supabase     | Persistent conversation turn history           |
+| Pydantic     | Configuration, validation and metadata schemas |
+| Docker       | Containerization and local orchestration       |
 
 ## Quick Start (Docker)
 
