@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
     PRIMARY_MODEL: str = "gemini-3.5-flash-lite"
     # Distinct fallback model (empty string prevents double-hitting the same model on 429)
-    FALLBACK_MODEL: str = ""
+    FALLBACK_MODEL: str = "gemini-3.1-flash-lite"
     EMBEDDING_MODEL: str = "gemini-embedding-001"
     EMBEDDING_DIM: int = 768
 
@@ -39,15 +39,15 @@ class Settings(BaseSettings):
 
     # Security & CORS
     API_ACCESS_TOKEN: str = ""
-    ADMIN_DELETE_PIN: str = "Aryan!234!."
-    CORS_Origin_REGEX: str = r"https://([a-z0-9-]+\.)?raggg-2hw\.pages\.dev"
+    ADMIN_DELETE_PIN: str = ""
+    CORS_ORIGIN_REGEX: str = r"https://([a-z0-9-]+\.)?raggg-2hw\.pages\.dev"
     CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
 
     class Config:
-        env_file = ".env"
+        env_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env")
         extra = "ignore"
 
 
