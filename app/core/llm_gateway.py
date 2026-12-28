@@ -28,6 +28,8 @@ class GeminiGateway:
 
         # Per-client HTTP rate limit: client_key -> deque of timestamps
         self._client_requests: Dict[str, deque] = {}
+        # Shared cooldown timestamp after repeated 429 rate-limit hits
+        self._cooldown_until: float = 0.0
 
     def check_client_rate_limit(self, client_key: str) -> Tuple[bool, float]:
         """Request-level rate limiter (#1). Returns (allowed, retry_after_seconds)."""
@@ -107,10 +109,6 @@ class GeminiGateway:
 
         # Hard quota check: do not retry daily quota exhaustion or zero-limit tiers
         if any(hard in msg for hard in ("PerDay", "limit: 0", "check your plan and billing details")):
-            match = _RETRY_IN_RE.search(msg)
-            if match:
-                delay = float(match.group(1))
-                return (delay <= 25.0), delay
             return False, None
 
         # Check HTTP Retry-After header if attached to the exception response
@@ -142,6 +140,11 @@ class GeminiGateway:
         - Exponential backoff + jitter + Retry-After (#3, #4)
         """
         effective_timeout = timeout or settings.GEMINI_TIMEOUT_SECONDS
+        remaining = self._cooldown_until - time.monotonic()
+        if remaining > 0:
+            raise QuotaExhaustedError(
+                f"The AI service is cooling down after rate limits. Please wait {int(remaining) + 1}s and try again."
+            )
         last_exc: Optional[Exception] = None
 
         for attempt in range(settings.GEMINI_MAX_RETRIES + 1):
@@ -157,7 +160,15 @@ class GeminiGateway:
             except Exception as exc:
                 last_exc = exc
                 retryable, retry_after = self._parse_retry_after(exc)
+                upper = str(exc).upper()
+                is_429 = "429" in upper or "RESOURCE_EXHAUSTED" in upper
                 if not retryable or attempt >= settings.GEMINI_MAX_RETRIES:
+                    if is_429:
+                        cooldown = max(retry_after or 60.0, 60.0)
+                        self._cooldown_until = time.monotonic() + cooldown
+                        raise QuotaExhaustedError(
+                            f"The AI service is temporarily rate-limited (429). Please wait {int(cooldown)}s and try again."
+                        ) from exc
                     break
                 if retry_after is not None:
                     delay = min(retry_after, 25.0) + random.uniform(0.2, 0.8)
