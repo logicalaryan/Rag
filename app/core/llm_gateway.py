@@ -28,6 +28,7 @@ class GeminiGateway:
 
         # Per-client HTTP rate limit: client_key -> deque of timestamps
         self._client_requests: Dict[str, deque] = {}
+        self._rate_limit_checks: int = 0
         # Shared cooldown timestamp after repeated 429 rate-limit hits
         self._cooldown_until: float = 0.0
 
@@ -35,6 +36,11 @@ class GeminiGateway:
         """Request-level rate limiter (#1). Returns (allowed, retry_after_seconds)."""
         now = time.monotonic()
         window = 60.0
+        self._rate_limit_checks += 1
+        if self._rate_limit_checks % 100 == 0:
+            stale = [k for k, dq in self._client_requests.items() if not dq or now - dq[-1] >= window]
+            for k in stale:
+                del self._client_requests[k]
         q = self._client_requests.setdefault(client_key, deque())
         while q and now - q[0] >= window:
             q.popleft()
