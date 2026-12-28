@@ -19,21 +19,6 @@ from app.core.llm_gateway import gemini_gateway
 
 
 class RAGOrchestrator:
-    def _contains_sensitive_web_query_data(self, text: str) -> bool:
-        if not text:
-            return False
-        patterns = [
-            r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
-            r"\b(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b",
-            r"\b\d{3}-\d{2}-\d{4}\b",
-            r"-----BEGIN (?:RSA|EC|DSA|OPENSSH|PGP) PRIVATE KEY-----",
-            r"\b(?:api[_-]?key|secret|token|password|passwd|credential)s?\b",
-        ]
-        lowered = text.lower()
-        if any(k in lowered for k in ("internal only", "confidential", "do not share", "private data")):
-            return True
-        return any(re.search(p, text, flags=re.IGNORECASE) for p in patterns)
-
     @staticmethod
     async def _yield_words_smoothly(chunk_text: str) -> AsyncGenerator[str, None]:
         """
