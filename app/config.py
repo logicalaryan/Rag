@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
     PRIMARY_MODEL: str = "gemini-3.5-flash-lite"
     # Distinct fallback model (empty string prevents double-hitting the same model on 429)
-    FALLBACK_MODEL: str = ""
+    FALLBACK_MODEL: str = "gemini-3.1-flash-lite"
     EMBEDDING_MODEL: str = "gemini-embedding-001"
     EMBEDDING_DIM: int = 768
 
