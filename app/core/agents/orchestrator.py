@@ -1,6 +1,7 @@
 import os
 import json
 import asyncio
+import hashlib
 import re
 from typing import AsyncGenerator, Dict, Any, List
 from google import genai
@@ -96,7 +97,13 @@ class RAGOrchestrator:
 
         # 2. Tenant- & KB-Isolated Response Cache
         kb_count = vector_store.count()
-        kb_fingerprint = f"chunks:{kb_count}"
+        docs_dir = settings.DOCUMENTS_DIR
+        doc_stats = sorted(
+            f"{f}:{os.path.getmtime(os.path.join(docs_dir, f))}"
+            for f in os.listdir(docs_dir)
+            if os.path.isfile(os.path.join(docs_dir, f))
+        ) if os.path.exists(docs_dir) else []
+        kb_fingerprint = hashlib.sha256(f"{kb_count}|{'|'.join(doc_stats)}".encode("utf-8")).hexdigest()[:16]
         cache_key = gemini_gateway.build_cache_key(
             tenant_id=tenant_id,
             kb_fingerprint=kb_fingerprint,
