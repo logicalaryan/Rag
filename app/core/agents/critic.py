@@ -101,8 +101,8 @@ Draft Answer:
             except Exception as exc:
                 logging.warning("Critic failed on %s: %s", model, exc)
         return CriticEvaluation(
-            passed=True,
-            faithfulness_score=1.0,
-            relevance_score=1.0,
-            feedback="Critic bypass on error",
+            passed=False,
+            faithfulness_score=0.0,
+            relevance_score=0.0,
+            feedback="critic fails",
         )

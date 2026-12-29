@@ -226,6 +226,13 @@ class RAGOrchestrator:
 
                 # Post-stream Critic check when MAX_CRITIC_RETRIES > 0 and local docs exist
                 verdict = await self.critic.evaluate(query, context_chunks, draft, privacy_ctx=privacy_ctx)
+                if verdict.feedback == "critic fails":
+                    yield f"data: {json.dumps({'type': 'thinking', 'content': 'Critic failed, retrying once...'})}\n\n"
+                    verdict = await self.critic.evaluate(query, context_chunks, draft, privacy_ctx=privacy_ctx)
+                    if verdict.feedback == "critic fails":
+                        yield f"data: {json.dumps({'type': 'thinking', 'content': 'critic fails'})}\n\n"
+                        yield f"data: {json.dumps({'type': 'verified', 'passed': False})}\n\n"
+                        break
                 if verdict.passed:
                     approved = True
                     yield f"data: {json.dumps({'type': 'verified', 'passed': True})}\n\n"
