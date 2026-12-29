@@ -42,7 +42,7 @@ class GeminiGoogleSearchTool:
         """
         Executes Google Search Grounding via Gemini through the rate-limited gateway.
         """
-        prompt = f"Search Google and answer concisely with up-to-date facts: {query}"
+        prompt = f"Search Google across multiple reliable websites and write a concise, accurate summary answering: {query}"
         models = [m for m in dict.fromkeys([settings.PRIMARY_MODEL, settings.FALLBACK_MODEL]) if m]
 
         for model in models:
@@ -72,7 +72,7 @@ class GeminiGoogleSearchTool:
                         chunks.append(
                             RetrievedChunk(
                                 id=f"web_google_{i}",
-                                content=f"{title}: {summary_text[:1200]}",
+                                content=f"{title}: {summary_text[:1200]}" if i == 0 else f"Source: {title} ({uri})",
                                 score=0.95,
                                 source=uri,
                                 page=None,
