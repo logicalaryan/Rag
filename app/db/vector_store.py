@@ -23,6 +23,7 @@ class VectorStoreAdapter:
             name=self.collection_name,
             metadata={"hnsw:space": "cosine"}
         )
+        self.kb_version: int = 0
 
     def upsert_chunks(
         self,
@@ -40,6 +41,7 @@ class VectorStoreAdapter:
             documents=documents,
             metadatas=metadatas,
         )
+        self.kb_version += 1
 
     def query_similarity(
         self,
@@ -101,6 +103,7 @@ class VectorStoreAdapter:
 
     def delete_by_source(self, source: str) -> None:
         self.collection.delete(where={"source": source})
+        self.kb_version += 1
 
     def count(self, source: Optional[str] = None) -> int:
         if source:
