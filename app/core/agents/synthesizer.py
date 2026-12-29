@@ -87,8 +87,9 @@ User Query:
                 async for chunk in stream:
                     if chunk.text:
                         buffer += chunk.text
-                        # Hold back partial bracket token if streaming mid-placeholder
-                        if "[" in buffer and "]" not in buffer.split("[")[-1]:
+                        # Hold back partial placeholder token only when restoration is needed (max 20 chars)
+                        tail = buffer.split("[")[-1] if "[" in buffer else ""
+                        if ctx.token_to_raw and "[" in buffer and "]" not in tail and len(tail) < 20:
                             continue
                         yield ctx.restore(buffer)
                         buffer = ""
