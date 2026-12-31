@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import hmac
+import tempfile
 from datetime import datetime
 from typing import List, Optional
 from fastapi import APIRouter, UploadFile, File, Form, Query, HTTPException, Header
@@ -57,29 +58,34 @@ def upload_document(file: UploadFile = File(...), tenant_id: str = Form(default=
         raise HTTPException(status_code=413, detail="File too large (max 20 MB).")
 
     file_path = os.path.join(_tenant_dir(tenant_id), filename)
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
 
-    # Ingestion Pipeline: Parse -> Chunk -> Redact Secrets -> Embed -> Index
+    # Ingestion Pipeline: Stage in temp dir -> Parse -> Chunk -> Embed -> Index -> Move on success
     try:
-        pages = DocumentParser.parse_file(file_path)
-        chunker = StructureAwareChunker()
-        chunks = chunker.chunk_document(filename, pages)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            temp_path = os.path.join(tmp_dir, filename)
+            with open(temp_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
 
-        if chunks:
-            contents = [privacy_guard.redact_secrets(c["content"]) for c in chunks]
-            ids = [c["chunk_id"] for c in chunks]
-            metas = [{"source": c["source"], "page": c["page"], "tenant_id": tenant_id or "default"} for c in chunks]
+            pages = DocumentParser.parse_file(temp_path)
+            chunker = StructureAwareChunker()
+            chunks = chunker.chunk_document(filename, pages)
 
-            embeddings = embedding_client.embed_documents(contents)
-            vector_store.delete_by_source(filename)
-            vector_store.upsert_chunks(
-                chunk_ids=ids,
-                embeddings=embeddings,
-                documents=contents,
-                metadatas=metas,
-            )
-            local_retriever.invalidate_cache()
+            if chunks:
+                contents = [privacy_guard.redact_secrets(c["content"]) for c in chunks]
+                ids = [c["chunk_id"] for c in chunks]
+                metas = [{"source": c["source"], "page": c["page"], "tenant_id": tenant_id or "default"} for c in chunks]
+
+                embeddings = embedding_client.embed_documents(contents)
+                vector_store.delete_by_source(filename)
+                vector_store.upsert_chunks(
+                    chunk_ids=ids,
+                    embeddings=embeddings,
+                    documents=contents,
+                    metadatas=metas,
+                )
+                local_retriever.invalidate_cache()
+
+            shutil.move(temp_path, file_path)
 
         return DocumentUploadResponse(
             id=filename,
