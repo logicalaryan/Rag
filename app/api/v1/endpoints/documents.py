@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import hmac
 from datetime import datetime
@@ -16,10 +17,17 @@ router = APIRouter()
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 
+def _tenant_dir(tenant_id: Optional[str]) -> str:
+    safe_tenant = re.sub(r"[^a-zA-Z0-9_-]", "", (tenant_id or "default").strip()) or "default"
+    path = settings.DOCUMENTS_DIR if safe_tenant == "default" else os.path.join(settings.DOCUMENTS_DIR, safe_tenant)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 @router.get("", response_model=List[DocumentMetadata])
 async def list_documents(tenant_id: Optional[str] = Query(default="default")):
     """Returns list of indexed documents in the knowledge repository."""
-    docs_dir = settings.DOCUMENTS_DIR
+    docs_dir = _tenant_dir(tenant_id)
     files = []
     if os.path.exists(docs_dir):
         for f in os.listdir(docs_dir):
@@ -48,7 +56,7 @@ def upload_document(file: UploadFile = File(...), tenant_id: str = Form(default=
     if file.size and file.size > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File too large (max 20 MB).")
 
-    file_path = os.path.join(settings.DOCUMENTS_DIR, filename)
+    file_path = os.path.join(_tenant_dir(tenant_id), filename)
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
@@ -85,13 +93,17 @@ def upload_document(file: UploadFile = File(...), tenant_id: str = Form(default=
 
 
 @router.delete("/{filename}")
-def delete_document(filename: str, x_admin_pin: str = Header(default="")):
+def delete_document(
+    filename: str,
+    tenant_id: Optional[str] = Query(default="default"),
+    x_admin_pin: str = Header(default=""),
+):
     """Deletes a document from the local store and vector DB after validating admin pin."""
     expected_pin = settings.ADMIN_DELETE_PIN
     if not expected_pin or not hmac.compare_digest(x_admin_pin, expected_pin):
         raise HTTPException(status_code=403, detail="Invalid admin PIN. Unauthorized to delete.")
 
-    file_path = os.path.join(settings.DOCUMENTS_DIR, os.path.basename(filename))
+    file_path = os.path.join(_tenant_dir(tenant_id), os.path.basename(filename))
     if os.path.exists(file_path):
         os.remove(file_path)
 
