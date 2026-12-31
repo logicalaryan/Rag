@@ -19,7 +19,14 @@ class EmbeddingClient:
             load_dotenv()
             api_key = os.getenv("GEMINI_API_KEY", "")
 
-        self.client = genai.Client(api_key=api_key) if api_key else None
+        self.client = (
+            genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=int(settings.GEMINI_TIMEOUT_SECONDS * 1000)),
+            )
+            if api_key
+            else None
+        )
         self.model_name = settings.EMBEDDING_MODEL
         self.output_dim = settings.EMBEDDING_DIM
 
@@ -47,7 +54,7 @@ class EmbeddingClient:
         safe_docs = [privacy_guard.sanitize_for_embedding(d) for d in documents]
         all_embeddings = []
         for i in range(0, len(safe_docs), batch_size):
-            for attempt in (0, 1):
+            for attempt in range(3):
                 try:
                     res = self.client.models.embed_content(
                         model=self.model_name,
@@ -59,9 +66,9 @@ class EmbeddingClient:
                     )
                     break
                 except Exception:
-                    if attempt:
+                    if attempt == 2:
                         raise
-                    time.sleep(1.0)
+                    time.sleep(2.0 * (2 ** attempt))
             all_embeddings.extend(e.values for e in res.embeddings)
         return all_embeddings
 

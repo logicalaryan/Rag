@@ -31,6 +31,43 @@ class RAGOrchestrator:
             yield f"data: {json.dumps({'type': 'token', 'content': token})}\n\n"
             await asyncio.sleep(0.018)
 
+    async def _gather_context(
+        self,
+        routing_intent: str,
+        search_query: str,
+        kb_count: int,
+        allow_web_search: bool,
+        allow_sensitive_web: bool,
+        tenant_filter: Any,
+        context_chunks: List[RetrievedChunk],
+    ) -> List[str]:
+        """Runs local hybrid search and/or web search and appends unique chunks."""
+        notes: List[str] = []
+        seen_ids = {c.id for c in context_chunks}
+        if routing_intent == "both" and kb_count > 0 and allow_web_search:
+            notes.append("Searching local docs & web in parallel")
+            local_chunks, web_chunks = await asyncio.gather(
+                local_retriever.execute(search_query, top_k=settings.FINAL_TOP_K, filter_metadata=tenant_filter),
+                web_search_tool.execute(search_query, top_k=3, allow_sensitive_web=allow_sensitive_web),
+            )
+            context_chunks.extend(c for c in local_chunks + web_chunks if c.id not in seen_ids)
+        elif routing_intent in ("search_local", "both") and kb_count > 0:
+            notes.append("Tool search_local_docs (HNSW + BM25 + FlashRank)")
+            local_chunks = await local_retriever.execute(
+                search_query, top_k=settings.FINAL_TOP_K, filter_metadata=tenant_filter
+            )
+            context_chunks.extend(c for c in local_chunks if c.id not in seen_ids)
+
+        needs_web = routing_intent == "search_web" or (not context_chunks and routing_intent != "direct_answer")
+        if allow_web_search and needs_web:
+            notes.append("Tool search_web")
+            web_chunks = await web_search_tool.execute(
+                search_query, top_k=3, allow_sensitive_web=allow_sensitive_web
+            )
+            seen_ids = {c.id for c in context_chunks}
+            context_chunks.extend(c for c in web_chunks if c.id not in seen_ids)
+        return notes
+
     """
     Multi-Agent Asynchronous State Machine:
     1. Request Rate Limiting, Tenant-Scoped Cache & Single-Flight Coalescing
@@ -161,30 +198,16 @@ class RAGOrchestrator:
                     break
 
                 # Tool Execution
-                seen_ids = {c.id for c in context_chunks}
-                if routing.intent == "both" and kb_count > 0 and allow_web_search:
-                    yield f"data: {json.dumps({'type': 'thinking', 'content': f'{status_prefix}Searching local docs & web in parallel: \"{safe_display_query}\"...'})}\n\n"
-                    local_chunks, web_chunks = await asyncio.gather(
-                        local_retriever.execute(search_query, top_k=settings.FINAL_TOP_K, filter_metadata=tenant_filter),
-                        web_search_tool.execute(search_query, top_k=3, allow_sensitive_web=allow_sensitive_web),
-                    )
-                    context_chunks.extend(c for c in local_chunks + web_chunks if c.id not in seen_ids)
-                elif routing.intent in ("search_local", "both") and kb_count > 0:
-                    yield f"data: {json.dumps({'type': 'thinking', 'content': f'{status_prefix}Tool search_local_docs (HNSW + BM25 + FlashRank): \"{safe_display_query}\"...'})}\n\n"
-                    local_chunks = await local_retriever.execute(
-                        search_query, top_k=settings.FINAL_TOP_K, filter_metadata=tenant_filter
-                    )
-                    context_chunks.extend(c for c in local_chunks if c.id not in seen_ids)
-
-                if allow_web_search and (
-                    routing.intent == "search_web" or (not context_chunks and routing.intent != "direct_answer")
+                for note in await self._gather_context(
+                    routing.intent,
+                    search_query,
+                    kb_count,
+                    allow_web_search,
+                    allow_sensitive_web,
+                    tenant_filter,
+                    context_chunks,
                 ):
-                    yield f"data: {json.dumps({'type': 'thinking', 'content': f'{status_prefix}Tool search_web: \"{safe_display_query}\"...'})}\n\n"
-                    web_chunks = await web_search_tool.execute(
-                        search_query, top_k=3, allow_sensitive_web=allow_sensitive_web
-                    )
-                    seen_ids = {c.id for c in context_chunks}
-                    context_chunks.extend(c for c in web_chunks if c.id not in seen_ids)
+                    yield f"data: {json.dumps({'type': 'thinking', 'content': f'{status_prefix}{note}: \"{safe_display_query}\"...'})}\n\n"
 
                 # If KB is empty and Web Search Grounding returned empty (e.g. grounding quota limit),
                 # stream direct answer word-by-word rather than burning extra calls on empty context
@@ -226,6 +249,13 @@ class RAGOrchestrator:
 
                 # Post-stream Critic check when MAX_CRITIC_RETRIES > 0 and local docs exist
                 verdict = await self.critic.evaluate(query, context_chunks, draft, privacy_ctx=privacy_ctx)
+                if verdict.feedback == "critic fails":
+                    yield f"data: {json.dumps({'type': 'thinking', 'content': 'Critic failed, retrying once...'})}\n\n"
+                    verdict = await self.critic.evaluate(query, context_chunks, draft, privacy_ctx=privacy_ctx)
+                    if verdict.feedback == "critic fails":
+                        yield f"data: {json.dumps({'type': 'thinking', 'content': 'critic fails'})}\n\n"
+                        yield f"data: {json.dumps({'type': 'verified', 'passed': False})}\n\n"
+                        break
                 if verdict.passed:
                     approved = True
                     yield f"data: {json.dumps({'type': 'verified', 'passed': True})}\n\n"

@@ -13,6 +13,13 @@ class SynthesizerAgent:
     Uses centralized PrivacyGuard to redact secrets and pseudonymize/restore legitimate PDF PII.
     """
 
+    @staticmethod
+    def _has_partial_placeholder(buffer: str, ctx: PrivacyContext) -> bool:
+        if not ctx.token_to_raw or "[" not in buffer:
+            return False
+        tail = buffer.split("[")[-1]
+        return "]" not in tail and len(tail) < 20
+
     def __init__(self, client: genai.Client):
         self.client = client
 
@@ -87,8 +94,8 @@ User Query:
                 async for chunk in stream:
                     if chunk.text:
                         buffer += chunk.text
-                        # Hold back partial bracket token if streaming mid-placeholder
-                        if "[" in buffer and "]" not in buffer.split("[")[-1]:
+                        # Hold back partial placeholder token only when restoration is needed (max 20 chars)
+                        if self._has_partial_placeholder(buffer, ctx):
                             continue
                         yield ctx.restore(buffer)
                         buffer = ""
