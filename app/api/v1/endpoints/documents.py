@@ -63,8 +63,13 @@ def upload_document(file: UploadFile = File(...), tenant_id: str = Form(default=
     try:
         with tempfile.TemporaryDirectory() as tmp_dir:
             temp_path = os.path.join(tmp_dir, filename)
+            total_bytes = 0
             with open(temp_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
+                while chunk := file.file.read(1024 * 1024):
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_UPLOAD_BYTES:
+                        raise HTTPException(status_code=413, detail="File too large (max 20 MB).")
+                    buffer.write(chunk)
 
             pages = DocumentParser.parse_file(temp_path)
             chunker = StructureAwareChunker()
@@ -93,6 +98,8 @@ def upload_document(file: UploadFile = File(...), tenant_id: str = Form(default=
             status="indexed",
             message=f"Successfully indexed {len(chunks)} chunks.",
         )
+    except HTTPException:
+        raise
     except Exception as e:
         safe_err = privacy_guard.sanitize_for_log(str(e))
         raise HTTPException(status_code=500, detail=f"Ingestion failed: {safe_err}")
