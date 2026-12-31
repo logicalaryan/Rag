@@ -25,6 +25,16 @@ def _tenant_dir(tenant_id: Optional[str]) -> str:
     return path
 
 
+def _save_upload_limited(upload_file: UploadFile, dest_path: str) -> None:
+    total_bytes = 0
+    with open(dest_path, "wb") as buffer:
+        while chunk := upload_file.file.read(1024 * 1024):
+            total_bytes += len(chunk)
+            if total_bytes > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="File too large (max 20 MB).")
+            buffer.write(chunk)
+
+
 @router.get("", response_model=List[DocumentMetadata])
 async def list_documents(tenant_id: Optional[str] = Query(default="default")):
     """Returns list of indexed documents in the knowledge repository."""
@@ -63,13 +73,7 @@ def upload_document(file: UploadFile = File(...), tenant_id: str = Form(default=
     try:
         with tempfile.TemporaryDirectory() as tmp_dir:
             temp_path = os.path.join(tmp_dir, filename)
-            total_bytes = 0
-            with open(temp_path, "wb") as buffer:
-                while chunk := file.file.read(1024 * 1024):
-                    total_bytes += len(chunk)
-                    if total_bytes > MAX_UPLOAD_BYTES:
-                        raise HTTPException(status_code=413, detail="File too large (max 20 MB).")
-                    buffer.write(chunk)
+            _save_upload_limited(file, temp_path)
 
             pages = DocumentParser.parse_file(temp_path)
             chunker = StructureAwareChunker()
